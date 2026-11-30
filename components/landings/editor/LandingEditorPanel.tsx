@@ -37,7 +37,12 @@ import {
   unlinkedInventory,
   type EditorMode,
 } from '../../../lib/landings/editor-labels'
-import { formatInventoryPrice, type InventoryProductView } from '../../../lib/landings/inventory'
+import {
+  offerPriceText,
+  offerSoldOut,
+  stockLabel,
+  type InventoryProductView,
+} from '../../../lib/landings/inventory'
 import { MAX_ITEMS_PER_BLOCK } from '../../../lib/landings/page-schema'
 import { SUITE_INVENTARIO_PATH } from '../../../lib/suite/paths'
 import { cn } from '../../../lib/utils'
@@ -555,7 +560,7 @@ function ProductSummary({
   const linked = item?.inventoryProductId
     ? inventory?.find((product) => product.id === item.inventoryProductId)
     : undefined
-  const price = linked ? formatInventoryPrice(linked.precio) : item?.priceLabel
+  const price = linked ? offerPriceText(linked) : item?.priceLabel
 
   return (
     <span className="flex min-w-0 items-center gap-2">
@@ -572,9 +577,9 @@ function ProductSummary({
         <span className="block truncate text-xs text-white/45">
           {price || 'Sin precio'}
           {linked ? (
-            <span className={linked.stockActual === 0 ? 'text-red-300' : 'text-emerald-300'}>
+            <span className={offerSoldOut(linked) ? 'text-red-300' : 'text-emerald-300'}>
               {' · '}
-              {linked.stockActual === 0 ? 'Agotado' : `${linked.stockActual} en stock`}
+              {offerSoldOut(linked) ? 'Agotado' : stockLabel(linked)}
             </span>
           ) : null}
         </span>
@@ -651,14 +656,14 @@ function OwnerInventoryPriceFields({
             const id = event.target.value
             link.field.onChange(id)
             const next = inventory.find((item) => item.id === id)
-            if (next) price.field.onChange(formatInventoryPrice(next.precio))
+            if (next) price.field.onChange(offerPriceText(next))
           }}
         >
           <option value="">Sin vincular</option>
           {linkedId && !product ? <option value={linkedId}>Ya no existe en tu inventario</option> : null}
           {inventory.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.nombre} · {item.sku} · {item.stockActual} en stock
+              {item.nombre} · {item.sku} · {stockLabel(item)}
             </option>
           ))}
         </select>
@@ -667,12 +672,12 @@ function OwnerInventoryPriceFields({
         label="Precio"
         hint={
           product
-            ? `Viene del inventario: ${formatInventoryPrice(product.precio)} · ${product.stockActual} en stock. Se cambia en Inventario.`
+            ? `Viene del inventario: ${offerPriceText(product)} · ${stockLabel(product)}. Se cambia en Inventario.`
             : 'Escríbelo como quieras que se vea: «L. 1,450», «Desde L. 900»…'
         }
       >
         <Input
-          value={product ? formatInventoryPrice(product.precio) : priceValue}
+          value={product ? offerPriceText(product) : priceValue}
           onChange={(event) => price.field.onChange(event.target.value)}
           onBlur={price.field.onBlur}
           disabled={Boolean(product)}
@@ -732,7 +737,7 @@ function AddFromInventory({
       </option>
       {options.map((item) => (
         <option key={item.id} value={item.id}>
-          {item.nombre} · {formatInventoryPrice(item.precio)} · {item.stockActual} en stock
+          {item.nombre} · {offerPriceText(item)} · {stockLabel(item)}
         </option>
       ))}
     </select>

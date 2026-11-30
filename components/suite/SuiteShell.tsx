@@ -10,6 +10,7 @@ import {
   SUITE_INVENTARIO_PATH,
   SUITE_RESERVAS_PATH,
   SUITE_SITIO_PATH,
+  SUITE_VENTAS_PATH,
 } from '../../lib/suite/paths'
 import { cn } from '../../lib/utils'
 
@@ -59,6 +60,7 @@ export default function SuiteShell({
     { href: SUITE_RESERVAS_PATH, label: 'Agenda', show: hasBooking },
     { href: SUITE_SITIO_PATH, label: 'Mi sitio', show: hasSitio },
     { href: SUITE_INVENTARIO_PATH, label: 'Inventario', show: hasInventario },
+    { href: SUITE_VENTAS_PATH, label: 'Ventas', show: hasInventario },
     { href: SUITE_CONTABILIDAD_PATH, label: 'Contabilidad', show: hasContabilidad },
     { href: SUITE_CLIENTES_PATH, label: 'Clientes', show: hasBooking },
   ].filter((link) => link.show)

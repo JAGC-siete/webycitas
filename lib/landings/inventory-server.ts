@@ -7,8 +7,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { toInventoryProductView, type InventoryProductRow, type InventoryProductView } from './inventory'
 
 export const PRODUCTS_TABLE = 'products'
+export const INVENTORY_SETTINGS_TABLE = 'inventory_settings'
 
-const PRODUCT_COLUMNS = 'id, nombre, sku, precio, stock_actual, stock_minimo, image_url'
+export const PRODUCT_COLUMNS =
+  'id, nombre, sku, precio, stock_actual, stock_minimo, image_url, unit, bottle_ml, cost_per_ml, decant_prices'
 
 export async function listInventoryProducts(
   supabase: SupabaseClient,

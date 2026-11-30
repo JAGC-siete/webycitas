@@ -6,7 +6,7 @@
  */
 
 import type { LandingBlock } from '../../types/landing'
-import { formatInventoryPrice, type InventoryProductView } from './inventory'
+import { offerPriceText, type InventoryProductView } from './inventory'
 
 export type EditorMode = 'owner' | 'ops'
 
@@ -72,11 +72,12 @@ export interface InventoryItemDraft {
 
 /** Producto del inventario → ítem de la página, ya vinculado. */
 export function itemFromInventoryProduct(
-  product: Pick<InventoryProductView, 'id' | 'nombre' | 'precio' | 'imageUrl'>
+  product: Pick<InventoryProductView, 'id' | 'nombre' | 'precio' | 'imageUrl' | 'stockActual'> &
+    Partial<Pick<InventoryProductView, 'unit' | 'decantPrices'>>
 ): InventoryItemDraft {
   return {
     name: product.nombre.slice(0, 80),
-    priceLabel: formatInventoryPrice(product.precio),
+    priceLabel: offerPriceText(product),
     ...(product.imageUrl ? { imageUrl: product.imageUrl } : {}),
     inventoryProductId: product.id,
   }

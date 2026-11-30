@@ -21,9 +21,13 @@ import {
   createSuiteInventoryProduct,
   deleteSuiteInventoryProduct,
   fetchSuiteInventory,
+  fetchSuiteInventorySettings,
   moveSuiteInventoryStock,
+  saveSuiteInventorySettings,
   updateSuiteInventoryProduct,
+  type InventorySettingsView,
 } from '../../../lib/suite/inventory-api'
+import { InventorySettingsCard } from '../../../components/landings/inventory/InventorySettingsCard'
 import { SUITE_SITIO_PATH } from '../../../lib/suite/paths'
 import { requireSuitePage, tenantProps, type SuiteTenant } from '../../../lib/suite/tenant'
 
@@ -31,6 +35,26 @@ function parseAmount(raw: string): number | null {
   const value = Number(raw.replace(',', '.'))
   if (!Number.isFinite(value)) return null
   return value
+}
+
+/** Form draft → the ml fields of the API, or the error to show. */
+function decantFields(draft: InventoryDraft):
+  | { ok: true; bottleMl: number; bottleCost: number | null; decantPrices: Record<string, number> }
+  | { ok: false; error: string } {
+  const bottleMl = Number(draft.bottleMl.trim())
+  if (!Number.isInteger(bottleMl) || bottleMl < 1) return { ok: false, error: 'Escribe el tamaño del frasco en ml.' }
+  const bottleCost = draft.bottleCost.trim() === '' ? null : parseAmount(draft.bottleCost)
+  if (bottleCost !== null && bottleCost < 0) return { ok: false, error: 'Revisa el costo del frasco.' }
+  if (draft.bottleCost.trim() !== '' && bottleCost === null) return { ok: false, error: 'Revisa el costo del frasco.' }
+  const decantPrices: Record<string, number> = {}
+  for (const [size, raw] of [['5', draft.price5], ['10', draft.price10]] as const) {
+    if (raw.trim() === '') continue
+    const price = parseAmount(raw)
+    if (price === null || price < 0) return { ok: false, error: `Revisa el precio del decant de ${size} ml.` }
+    decantPrices[size] = price
+  }
+  if (Object.keys(decantPrices).length === 0) return { ok: false, error: 'Pon al menos el precio de un decant.' }
+  return { ok: true, bottleMl, bottleCost, decantPrices }
 }
 
 function parseCount(raw: string): number | null {
@@ -59,12 +83,17 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
   const [moveTarget, setMoveTarget] = useState<InventoryProductView | null>(null)
   const [moving, setMoving] = useState(false)
   const [moveError, setMoveError] = useState<string | null>(null)
+  const [settings, setSettings] = useState<InventorySettingsView>({ packagingCost: {}, hideSoldOut: false })
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const inventory = await fetchSuiteInventory()
+      const [inventory, loadedSettings] = await Promise.all([
+        fetchSuiteInventory(),
+        fetchSuiteInventorySettings().catch(() => null),
+      ])
       setProducts(inventory.products)
+      if (loadedSettings) setSettings(loadedSettings.settings)
       setError(null)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'No se pudo cargar el inventario')
@@ -121,12 +150,27 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
   }
 
   async function onSubmit(draft: InventoryDraft) {
-    const precio = parseAmount(draft.precio)
+    const ml = draft.unit === 'ml'
+    const precio = ml ? 0 : parseAmount(draft.precio)
     const stockMinimo = parseCount(draft.stockMinimo)
     if (precio === null || precio < 0 || stockMinimo === null) {
-      setDialogError('Revisa el precio y el mínimo.')
+      setDialogError(ml ? 'Revisa el aviso de ml.' : 'Revisa el precio y el mínimo.')
       return
     }
+    const decant = ml ? decantFields(draft) : null
+    if (decant && !decant.ok) {
+      setDialogError(decant.error)
+      return
+    }
+    const unitFields =
+      decant && decant.ok
+        ? {
+            unit: 'ml' as const,
+            bottleMl: decant.bottleMl,
+            bottleCost: decant.bottleCost,
+            decantPrices: decant.decantPrices,
+          }
+        : { unit: 'unidad' as const, precio }
 
     setSaving(true)
     setDialogError(null)
@@ -135,9 +179,9 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
         const result = await updateSuiteInventoryProduct(dialog.product.id, {
           nombre: draft.nombre.trim(),
           sku: draft.sku.trim(),
-          precio,
           stockMinimo,
           imageUrl: draft.imageUrl.trim() || null,
+          ...unitFields,
         })
         setProducts((current) => current.map((item) => (item.id === result.product.id ? result.product : item)))
       } else {
@@ -150,10 +194,10 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
         const result = await createSuiteInventoryProduct({
           nombre: draft.nombre.trim(),
           sku: draft.sku.trim(),
-          precio,
           stockMinimo,
           stockInicial,
           imageUrl: draft.imageUrl.trim() || null,
+          ...unitFields,
         })
         if (result.product) {
           setProducts((current) =>
@@ -233,6 +277,7 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
               <InventoryTable
                 products={products}
                 pendingId={pendingId}
+                packagingCost={settings.packagingCost}
                 onEdit={(product) => {
                   setDialogError(null)
                   setDialog({ mode: 'edit', product })
@@ -246,6 +291,16 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
             )}
           </CardContent>
         </Card>
+
+        {!loading && products.length > 0 ? (
+          <InventorySettingsCard
+            settings={settings}
+            onSave={async (next) => {
+              const saved = await saveSuiteInventorySettings(next)
+              setSettings(saved.settings)
+            }}
+          />
+        ) : null}
 
         {moveTarget ? (
           <InventoryMoveDialog
