@@ -177,7 +177,7 @@ export default function SuiteVentasPage({ tenant }: { tenant: SuiteTenant }) {
           ].map((item) => (
             <div key={item.label} className="rounded-xl border border-white/10 bg-white/5 p-3">
               <p className="text-xs text-white/60">{item.label}</p>
-              <p className="mt-1 font-mono text-lg text-white">{item.value}</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-white">{item.value}</p>
             </div>
           ))}
         </section>
