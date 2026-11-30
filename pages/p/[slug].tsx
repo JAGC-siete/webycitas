@@ -5,6 +5,7 @@ import { SITE_PUBLIC_COLUMNS, SITES_TABLE, toPublicLandingPage } from '../../lib
 import {
   collectInventoryProductIds,
   type PublicInventoryOffer,
+  withoutSoldOutItems,
 } from '../../lib/landings/inventory'
 import { readPublishedInventory } from '../../lib/landings/inventory-public'
 import { landingLocalBusinessJsonLd } from '../../lib/landings/jsonld'
@@ -98,7 +99,7 @@ export const getServerSideProps: GetServerSideProps<PublicLandingPageProps> = as
     return { notFound: true }
   }
 
-  const page = toPublicLandingPage(row)
+  let page = toPublicLandingPage(row)
   if (!page) {
     return { notFound: true }
   }
@@ -112,6 +113,7 @@ export const getServerSideProps: GetServerSideProps<PublicLandingPageProps> = as
       const inventory = await readPublishedInventory(page.id, productIds)
       inventoryLive = inventory.live
       stockByProductId = inventory.offers
+      if (inventory.hideSoldOut) page = { ...page, content: withoutSoldOutItems(page.content, inventory.offers) }
     } catch (err: unknown) {
       logger.error('No se pudo leer el saldo público', {
         slug,

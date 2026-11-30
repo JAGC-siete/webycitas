@@ -7,7 +7,7 @@
 
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { callHref, mapsHref, resolveCta, whatsappHref } from '../../lib/landings/cta'
-import { formatInventoryPrice, type PublicInventoryOffer } from '../../lib/landings/inventory'
+import { offerPriceText, offerSoldOut, type PublicInventoryOffer } from '../../lib/landings/inventory'
 import {
   perfumeriaItemsForOccasion,
   perfumeriaOccasions,
@@ -329,8 +329,8 @@ function CarouselBlock({ block, context }: { block: BlockOf<'items'>; context: S
 
 function ProductCard({ item, context }: { item: PerfumeriaItem; context: ShopContext }) {
   const offer = item.inventoryProductId ? context.stockByProductId?.[item.inventoryProductId] : undefined
-  const priceText = offer ? formatInventoryPrice(offer.precio) : item.priceLabel
-  const soldOut = Boolean(offer && offer.stockActual === 0)
+  const priceText = offer ? offerPriceText(offer) : item.priceLabel
+  const soldOut = Boolean(offer && offerSoldOut(offer))
   const orderHref = whatsappHref(
     context.business,
     perfumeriaOrderMessage(context.business, item.name, priceText, soldOut)

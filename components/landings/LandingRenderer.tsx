@@ -16,7 +16,7 @@ import LandingLeadForm from './LandingLeadForm'
 import PerfumeriaRenderer from './PerfumeriaRenderer'
 import RetailVisitRenderer from './RetailVisitRenderer'
 import ServiceBookingRenderer from './ServiceBookingRenderer'
-import { formatInventoryPrice, type PublicInventoryOffer } from '../../lib/landings/inventory'
+import { offerPriceText, offerSoldOut, type PublicInventoryOffer } from '../../lib/landings/inventory'
 import { isPerfumeriaContent } from '../../lib/landings/perfumeria'
 import { isRetailVisitContent } from '../../lib/landings/retail-visit'
 import { isServiceBookingContent } from '../../lib/landings/service-booking'
@@ -232,8 +232,8 @@ function ItemsBlock({
       <div className={grid}>
         {block.items.map((item, index) => {
           const offer = item.inventoryProductId ? stockByProductId?.[item.inventoryProductId] : undefined
-          const priceText = offer ? formatInventoryPrice(offer.precio) : item.priceLabel
-          const soldOut = Boolean(offer && offer.stockActual === 0)
+          const priceText = offer ? offerPriceText(offer) : item.priceLabel
+          const soldOut = Boolean(offer && offerSoldOut(offer))
 
           return (
             <Card
