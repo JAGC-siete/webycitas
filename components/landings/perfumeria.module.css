@@ -521,6 +521,39 @@
   color: var(--lp-on-accent);
 }
 
+/* Carrito: el mismo botón de la tarjeta pero como <button>, y su selector de cantidad. */
+button.cardCta,
+button.headerCta,
+button.dockCta {
+  border-style: solid;
+  cursor: pointer;
+}
+
+button.cardCta,
+button.headerCta {
+  background: transparent;
+}
+
+button.dockCta {
+  border-width: 0;
+}
+
+.cardSize {
+  border-color: var(--pf-line);
+  border-radius: var(--lp-radius);
+  background: transparent;
+  color: var(--pf-ink);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.cardStepper {
+  border-color: var(--pf-gold);
+  border-radius: var(--lp-radius);
+  color: var(--pf-gold);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
+
 /* ------------------------------ carrusel ------------------------------ */
 
 .carouselHead {

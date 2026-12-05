@@ -1,7 +1,7 @@
 /**
  * Vitrina boutique para perfumerías: barra promo, hero oscuro, garantías,
  * catálogo filtrable por ocasión, carruseles y banners destacados.
- * Sin carrito: cada producto abre WhatsApp con el pedido escrito.
+ * Sin carrito, cada producto abre WhatsApp con su pedido; con commerce.cart, se agrega a un pedido.
  * Respeta el orden de content.blocks. Lo dispara un hero.layout === 'boutique'.
  */
 
@@ -18,6 +18,9 @@ import { landingThemeCssVars } from '../../lib/landings/theme-css'
 import { cn } from '../../lib/utils'
 import type { LandingBlock, LandingPageBusiness, PublicLandingPage } from '../../types/landing'
 import LandingLeadForm from './LandingLeadForm'
+import CartDialog from './cart/CartDialog'
+import { CartItemControl, cartCountLabel } from './cart/CartControls'
+import { useCart } from './cart/CartProvider'
 import styles from './perfumeria.module.css'
 
 interface PerfumeriaRendererProps {
@@ -43,6 +46,9 @@ export default function PerfumeriaRenderer({ page, stockByProductId }: Perfumeri
   const leadFormAnchor = visible.find((block) => block.kind === 'leadForm')?.id ?? null
   const whatsapp = whatsappHref(business, `Hola ${business.name}, quiero hacer un pedido.`)
   const instagram = business.socials.instagram
+  const cart = useCart()
+  const cartCount = cart?.summary.itemCount ?? 0
+  const openCart = () => cart?.setOpen(true)
 
   const context: ShopContext = {
     business,
@@ -85,7 +91,11 @@ export default function PerfumeriaRenderer({ page, stockByProductId }: Perfumeri
               </a>
             ) : null}
           </nav>
-          {whatsapp ? (
+          {cartCount > 0 ? (
+            <button type="button" className={styles.headerCta} onClick={openCart}>
+              Mi pedido ({cartCount})
+            </button>
+          ) : whatsapp ? (
             <a href={whatsapp} className={styles.headerCta} target="_blank" rel="noopener noreferrer">
               Pedir por WhatsApp
             </a>
@@ -168,13 +178,20 @@ export default function PerfumeriaRenderer({ page, stockByProductId }: Perfumeri
         </p>
       </footer>
 
-      {whatsapp ? (
+      {cartCount > 0 ? (
+        <div className={styles.dock}>
+          <button type="button" className={styles.dockCta} onClick={openCart}>
+            Ver mi pedido · {cartCountLabel(cartCount)}
+          </button>
+        </div>
+      ) : whatsapp ? (
         <div className={styles.dock}>
           <a href={whatsapp} className={styles.dockCta} target="_blank" rel="noopener noreferrer">
             Pedir por WhatsApp
           </a>
         </div>
       ) : null}
+      <CartDialog />
     </div>
   )
 }
@@ -283,7 +300,7 @@ function CatalogBlock({ block, context }: { block: BlockOf<'items'>; context: Sh
       ) : null}
       <div className={block.layout === 'list' ? styles.list : styles.grid}>
         {shown.map((item, index) => (
-          <ProductCard key={`${block.id}-${item.name}-${index}`} item={item} context={context} />
+          <ProductCard key={`${block.id}-${item.name}-${index}`} blockId={block.id} item={item} context={context} />
         ))}
       </div>
     </Section>
@@ -320,17 +337,23 @@ function CarouselBlock({ block, context }: { block: BlockOf<'items'>; context: S
       </div>
       <div ref={track} className={styles.carousel}>
         {block.items.map((item, index) => (
-          <ProductCard key={`${block.id}-${item.name}-${index}`} item={item} context={context} />
+          <ProductCard key={`${block.id}-${item.name}-${index}`} blockId={block.id} item={item} context={context} />
         ))}
       </div>
     </section>
   )
 }
 
-function ProductCard({ item, context }: { item: PerfumeriaItem; context: ShopContext }) {
+function ProductCard({ blockId, item, context }: { blockId: string; item: PerfumeriaItem; context: ShopContext }) {
+  const inCart = useCart() !== null
   const offer = item.inventoryProductId ? context.stockByProductId?.[item.inventoryProductId] : undefined
   const priceText = offer ? offerPriceText(offer) : item.priceLabel
-  const soldOut = Boolean(offer && offerSoldOut(offer))
+  const soldOut = Boolean(item.soldOut || (offer && offerSoldOut(offer)))
+  // The size buttons already show each price.
+  const sizedOrder =
+    inCart &&
+    !soldOut &&
+    (Boolean(item.variants?.length) || (offer?.unit === 'ml' && Object.keys(offer.decantPrices ?? {}).length > 0))
   const orderHref = whatsappHref(
     context.business,
     perfumeriaOrderMessage(context.business, item.name, priceText, soldOut)
@@ -355,8 +378,16 @@ function ProductCard({ item, context }: { item: PerfumeriaItem; context: ShopCon
         <h3>{item.name}</h3>
         {item.detail ? <p className={styles.cardDetail}>{item.detail}</p> : null}
         <div className={styles.cardFoot}>
-          {priceText ? <span className={styles.cardPrice}>{priceText}</span> : <span />}
-          {href ? (
+          {sizedOrder ? null : priceText ? <span className={styles.cardPrice}>{priceText}</span> : <span />}
+          {inCart && !soldOut ? (
+            <CartItemControl
+              blockId={blockId}
+              item={item}
+              addClassName={styles.cardCta}
+              stepperClassName={styles.cardStepper}
+              sizeClassName={styles.cardSize}
+            />
+          ) : href ? (
             <a
               href={href}
               className={styles.cardCta}
