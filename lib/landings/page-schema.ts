@@ -91,6 +91,12 @@ const blankOr = <T extends z.ZodType<string>>(schema: T) =>
 /** Ítem de lista enlazado a products. Vacío = sin inventario vivo. */
 export const optionalInventoryProductIdSchema = blankOr(z.string().uuid())
 
+/** Mismo tope que public.products.precio. Vacío = sin precio sumable. */
+export const optionalPriceSchema = z.preprocess(
+  (value) => (value === '' || value === null ? undefined : value),
+  z.number().finite().min(0, 'El precio no puede ser negativo.').max(99_999_999).optional()
+)
+
 /** Acepta URL https absoluta, ruta interna (/img/foo.webp) o ancla de la misma página (#horarios). */
 export const landingUrlSchema = z
   .string()
@@ -190,6 +196,8 @@ export const itemsBlockSchema = blockBase.extend({
         category: z.string().trim().max(40).optional(),
         /** Etiqueta libre ("L. 150", "Desde L. 1,250", "A convenir"): el dueño escribe su realidad. */
         priceLabel: z.string().trim().max(40).optional(),
+        /** Precio en lempiras para sumar el carrito. priceLabel es texto y no se suma. */
+        price: optionalPriceSchema,
         imageUrl: landingUrlSchema.optional(),
         /** Enlace a public.products. Con módulo inventory, /p lee precio y stock vivos. */
         inventoryProductId: optionalInventoryProductIdSchema,
@@ -413,12 +421,27 @@ export const landingBusinessSchema = z.object({
     .default({}),
 })
 
+export const LANDING_PAYMENT_METHODS = ['efectivo', 'transferencia', 'tarjeta', 'link'] as const
+export type LandingPaymentMethod = (typeof LANDING_PAYMENT_METHODS)[number]
+
+export const LANDING_DELIVERY_OPTIONS = ['recoger', 'envio'] as const
+export type LandingDeliveryOption = (typeof LANDING_DELIVERY_OPTIONS)[number]
+
+/** Carrito que cierra la venta por WhatsApp. Sin cobro en línea. */
+export const landingCommerceSchema = z.object({
+  cart: z.boolean().default(false),
+  paymentMethods: z.array(z.enum(LANDING_PAYMENT_METHODS)).max(LANDING_PAYMENT_METHODS.length).default([]),
+  delivery: z.array(z.enum(LANDING_DELIVERY_OPTIONS)).max(LANDING_DELIVERY_OPTIONS.length).default([]),
+})
+
 /** Todo lo que no son bloques. Se valida aparte para poder descartar bloques sueltos. */
 export const landingEnvelopeSchema = z.object({
   version: z.literal(LANDING_SCHEMA_VERSION),
   meta: landingMetaSchema,
   theme: landingThemeSchema,
   business: landingBusinessSchema,
+  // A broken commerce config must not take the public page down: it just hides the cart.
+  commerce: landingCommerceSchema.optional().catch(undefined),
 })
 
 export const landingPageContentSchema = z
@@ -427,6 +450,7 @@ export const landingPageContentSchema = z
     meta: landingMetaSchema,
     theme: landingThemeSchema,
     business: landingBusinessSchema,
+    commerce: landingCommerceSchema.optional(),
     blocks: z.array(landingBlockSchema).min(1).max(MAX_BLOCKS_PER_PAGE),
   })
   .superRefine((content, ctx) => {
@@ -448,6 +472,7 @@ export type LandingBlock = z.output<typeof landingBlockSchema>
 export type LandingPageMeta = z.output<typeof landingMetaSchema>
 export type LandingPageTheme = z.output<typeof landingThemeSchema>
 export type LandingPageBusiness = z.output<typeof landingBusinessSchema>
+export type LandingPageCommerce = z.output<typeof landingCommerceSchema>
 export type LandingPageContent = z.output<typeof landingPageContentSchema>
 export type LandingPageContentInput = z.input<typeof landingPageContentSchema>
 
