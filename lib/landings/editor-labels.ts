@@ -106,6 +106,7 @@ const FIELD_NAMES: Record<string, string> = {
   answer: 'Respuesta',
   priceLabel: 'Precio',
   price: 'Precio para el pedido',
+  variants: 'Tamaños',
   commerce: 'Pedidos por WhatsApp',
   cart: 'Carrito',
   detail: 'Descripción',

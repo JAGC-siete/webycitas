@@ -7,6 +7,7 @@ import {
   buildCartCatalog,
   buildOrderMessage,
   cartItemKey,
+  catalogGroup,
   cartStorageKey,
   decrementInCart,
   isCartEnabled,
@@ -26,6 +27,7 @@ import {
 } from '../lib/landings/page-schema'
 import { templateContentFor } from '../lib/landings/templates'
 import { parseCartPriceInput, suiteEditorFormSchema } from '../lib/landings/editor-form'
+import { backfillCartFields, cartFieldsFromPriceLabel } from '../lib/landings/cart-backfill'
 import { friendlyErrorPath, friendlyFieldError } from '../lib/landings/editor-labels'
 
 const PRODUCT_ID = '11111111-1111-4111-8111-111111111111'
@@ -101,12 +103,78 @@ describe('catálogo y cantidades', () => {
     assert.equal(soldOut.has(`p:${PRODUCT_ID}`), false)
   })
 
-  it('un decant (vendido por ml) entra con precio a confirmar y sin tope por ml', () => {
+  it('un decant del inventario se pide por tamaño, con su precio y lo que alcanza en ml', () => {
     const catalog = buildCartCatalog(shop(), {
-      [PRODUCT_ID]: { precio: 30, stockActual: 90, unit: 'ml', decantPrices: { 5: 250, 10: 420 } },
+      [PRODUCT_ID]: { precio: 30, stockActual: 12, unit: 'ml', decantPrices: { '5': 250, '10': 420, '30': 1100 } },
     })
+    const sizes = catalogGroup(catalog, `p:${PRODUCT_ID}`)
+    assert.deepEqual(
+      sizes.map((s) => [s.key, s.name, s.unitPrice, s.maxQty]),
+      [
+        [`p:${PRODUCT_ID}#5-ml`, 'Perfume vivo 5 ml', 250, 2],
+        [`p:${PRODUCT_ID}#10-ml`, 'Perfume vivo 10 ml', 420, 1],
+      ]
+    )
+  })
+
+  it('un decant sin precios por tamaño entra con precio a confirmar', () => {
+    const catalog = buildCartCatalog(shop(), { [PRODUCT_ID]: { precio: 30, stockActual: 90, unit: 'ml' } })
     assert.equal(catalog.get(`p:${PRODUCT_ID}`)?.unitPrice, null)
     assert.equal(catalog.get(`p:${PRODUCT_ID}`)?.maxQty, null)
+  })
+
+  it('usa los tamaños que escribió el dueño y salta los agotados a mano', () => {
+    const content = landingPageContentSchema.parse({
+      ...shop(),
+      blocks: [
+        {
+          id: 'decants',
+          kind: 'items',
+          title: 'Decants',
+          items: [
+            {
+              name: 'Oud Real',
+              price: 999,
+              variants: [
+                { label: '5 ml', price: 125 },
+                { label: '10 ml', price: 235 },
+              ],
+            },
+            { name: 'Rosa de Taif', soldOut: true, variants: [{ label: '5 ml', price: 100 }] },
+          ],
+        },
+      ],
+    })
+    const catalog = buildCartCatalog(content)
+    assert.deepEqual(
+      [...catalog.values()].map((i) => [i.key, i.groupKey, i.name, i.variantLabel, i.unitPrice]),
+      [
+        ['decants:oud-real#5-ml', 'decants:oud-real', 'Oud Real 5 ml', '5 ml', 125],
+        ['decants:oud-real#10-ml', 'decants:oud-real', 'Oud Real 10 ml', '10 ml', 235],
+      ]
+    )
+    const summary = summarizeCart(
+      [
+        { key: 'decants:oud-real#10-ml', qty: 2 },
+        { key: 'decants:oud-real#5-ml', qty: 1 },
+      ],
+      catalog
+    )
+    const message = buildOrderMessage(content.business, summary, { name: 'Ana' })
+    assert.match(message, /• 2x Oud Real 10 ml - L\. 470\.00\n• 1x Oud Real 5 ml - L\. 125\.00/)
+    assert.match(message, /Total estimado: L\. 595\.00/)
+  })
+
+  it('rechaza más de 6 tamaños o un tamaño sin nombre', () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({ label: `${i + 1} ml`, price: 1 }))
+    const block = (variants: unknown) => ({
+      id: 'decants',
+      kind: 'items',
+      title: 'D',
+      items: [{ name: 'X', variants }],
+    })
+    assert.equal(landingPageContentSchema.safeParse({ ...shop(), blocks: [block(many)] }).success, false)
+    assert.equal(landingPageContentSchema.safeParse({ ...shop(), blocks: [block([{ label: '' }])] }).success, false)
   })
 
   it('suma, resta, quita y no pasa del stock vivo', () => {
@@ -350,5 +418,62 @@ describe('editor: pedidos por WhatsApp', () => {
       commerce: { cart: true, paymentMethods: ['transferencia'], delivery: ['envio'] },
     })
     assert.deepEqual(parsed.commerce, { cart: true, paymentMethods: ['transferencia'], delivery: ['envio'] })
+  })
+})
+
+describe('conversión de precios escritos a campos del carrito', () => {
+  it('lee precio simple, tamaños y agotado', () => {
+    assert.deepEqual(cartFieldsFromPriceLabel('L. 1,450'), { price: 1450 })
+    assert.deepEqual(cartFieldsFromPriceLabel('L 99.50'), { price: 99.5 })
+    assert.deepEqual(cartFieldsFromPriceLabel('5 ml L. 125 · 10 ml L. 235'), {
+      variants: [
+        { label: '5 ml', price: 125 },
+        { label: '10 ml', price: 235 },
+      ],
+    })
+    assert.deepEqual(cartFieldsFromPriceLabel('5 ml L. 690 · 10 ml L. 1,350'), {
+      variants: [
+        { label: '5 ml', price: 690 },
+        { label: '10 ml', price: 1350 },
+      ],
+    })
+    assert.deepEqual(cartFieldsFromPriceLabel('5 ml L. 415'), { variants: [{ label: '5 ml', price: 415 }] })
+    assert.deepEqual(cartFieldsFromPriceLabel('Agotado'), { soldOut: true })
+  })
+
+  it('deja en paz lo que no es un precio claro', () => {
+    assert.equal(cartFieldsFromPriceLabel('Desde L. 900'), null)
+    assert.equal(cartFieldsFromPriceLabel('A convenir'), null)
+    assert.equal(cartFieldsFromPriceLabel('5 ml L. 125 · pregunta por 30 ml'), null)
+    assert.equal(cartFieldsFromPriceLabel(undefined), null)
+  })
+
+  it('no pisa lo que el dueño ya puso ni los productos del inventario', () => {
+    const content = landingPageContentSchema.parse({
+      ...shop(),
+      blocks: [
+        {
+          id: 'decants',
+          kind: 'items',
+          title: 'Decants',
+          items: [
+            { name: 'A', priceLabel: '5 ml L. 125 · 10 ml L. 235' },
+            { name: 'B', priceLabel: 'L. 300', price: 280 },
+            { name: 'C', priceLabel: 'L. 300', inventoryProductId: PRODUCT_ID },
+            { name: 'D', priceLabel: 'Agotado' },
+            { name: 'E', priceLabel: 'Desde L. 900' },
+          ],
+        },
+      ],
+    })
+    const result = backfillCartFields(content)
+    assert.deepEqual(result.changes.map((c) => c.name), ['A', 'D'])
+    assert.deepEqual(result.skipped.map((c) => c.name), ['E'])
+    const block = result.content.blocks[0]
+    assert.ok(block.kind === 'items')
+    assert.equal(block.items[1].price, 280)
+    assert.equal(block.items[2].price, undefined)
+    assert.equal(block.items[3].soldOut, true)
+    assert.equal(landingPageContentSchema.safeParse(result.content).success, true)
   })
 })

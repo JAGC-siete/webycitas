@@ -538,6 +538,15 @@ button.dockCta {
   border-width: 0;
 }
 
+.cardSize {
+  border-color: var(--pf-line);
+  border-radius: var(--lp-radius);
+  background: transparent;
+  color: var(--pf-ink);
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  cursor: pointer;
+}
+
 .cardStepper {
   border-color: var(--pf-gold);
   border-radius: var(--lp-radius);

@@ -6,7 +6,7 @@
  */
 
 import { whatsappHref } from './cta'
-import { formatInventoryPrice, offerSoldOut, type PublicInventoryOffer } from './inventory'
+import { decantSizes, formatInventoryPrice, offerSoldOut, type PublicInventoryOffer } from './inventory'
 import {
   slugifyBusinessName,
   type LandingDeliveryOption,
@@ -42,7 +42,12 @@ export interface CartLine {
 
 export interface CartCatalogItem {
   key: string
+  /** Clave del producto; igual a `key` cuando no tiene tamaños. Agrupa los tamaños en la tarjeta. */
+  groupKey: string
+  /** Nombre completo para el pedido: "Oud Real 10 ml". */
   name: string
+  /** "10 ml", o null si el producto no tiene tamaños. */
+  variantLabel: string | null
   /** null = el producto no tiene precio sumable ("precio a confirmar"). */
   unitPrice: number | null
   /** null = sin inventario vivo, solo aplica el tope general. */
@@ -62,8 +67,43 @@ export function cartItemKey(blockId: string, item: { name: string; inventoryProd
   return `${blockId}:${slugifyBusinessName(item.name) || 'item'}`
 }
 
+export function cartVariantKey(groupKey: string, label: string): string {
+  return `${groupKey}#${slugifyBusinessName(label) || 'size'}`
+}
+
+type CatalogItemInput = Extract<LandingPageContent['blocks'][number], { kind: 'items' }>['items'][number]
+
+interface SizeOption {
+  label: string
+  price: number | null
+  maxQty: number | null
+}
+
 /**
- * Productos que se pueden agregar. Los agotados no entran.
+ * Tamaños que se pueden pedir. Un decant vinculado al inventario los toma de ahí
+ * (precio por tamaño y cuántos alcanzan con los ml que quedan); si no, de los que
+ * escribió el dueño. null = producto sin tamaños.
+ */
+function sizeOptions(item: CatalogItemInput, offer: PublicInventoryOffer | undefined): SizeOption[] | null {
+  if (offer?.unit === 'ml') {
+    const prices = offer.decantPrices ?? {}
+    const sizes = decantSizes(prices)
+    if (sizes.length === 0) return null
+    // Each size is capped on its own; mixing sizes may still exceed the bottle, so the shop confirms in chat.
+    return sizes
+      .map((ml) => ({ label: `${ml} ml`, price: prices[String(ml)] ?? null, maxQty: Math.floor(offer.stockActual / ml) }))
+      .filter((size) => size.maxQty >= 1)
+  }
+  if (!item.variants || item.variants.length === 0) return null
+  return item.variants.map((variant) => ({
+    label: variant.label,
+    price: variant.price ?? null,
+    maxQty: offer ? offer.stockActual : null,
+  }))
+}
+
+/**
+ * Productos que se pueden agregar, un renglón por tamaño. Los agotados no entran.
  * Si el mismo producto sale en dos bloques, vale el primero.
  */
 export function buildCartCatalog(
@@ -71,25 +111,55 @@ export function buildCartCatalog(
   offers?: Record<string, PublicInventoryOffer> | null
 ): CartCatalog {
   const catalog: CartCatalog = new Map()
+  const seenGroups = new Set<string>()
   for (const block of content.blocks) {
     if (block.kind !== 'items' || !block.visible) continue
     for (const item of block.items) {
-      const key = cartItemKey(block.id, item)
-      if (catalog.has(key)) continue
+      const groupKey = cartItemKey(block.id, item)
+      if (seenGroups.has(groupKey)) continue
+      seenGroups.add(groupKey)
+      if (item.soldOut) continue
       const offer = item.inventoryProductId ? offers?.[item.inventoryProductId] : undefined
       if (offer && offerSoldOut(offer)) continue
-      // Decants are sold by size, each with its own price: the shop confirms it in the chat.
+      const imageUrl = item.imageUrl ?? null
+
+      const sizes = sizeOptions(item, offer)
+      if (sizes) {
+        for (const size of sizes) {
+          const key = cartVariantKey(groupKey, size.label)
+          if (catalog.has(key)) continue
+          catalog.set(key, {
+            key,
+            groupKey,
+            name: `${item.name} ${size.label}`,
+            variantLabel: size.label,
+            unitPrice: size.price,
+            maxQty: size.maxQty,
+            imageUrl,
+          })
+        }
+        continue
+      }
+
+      // A decant without size prices: the shop confirms size and price in the chat.
       const byMl = offer?.unit === 'ml'
-      catalog.set(key, {
-        key,
+      catalog.set(groupKey, {
+        key: groupKey,
+        groupKey,
         name: item.name,
+        variantLabel: null,
         unitPrice: byMl ? null : offer ? offer.precio : (item.price ?? null),
         maxQty: byMl ? null : offer ? offer.stockActual : null,
-        imageUrl: item.imageUrl ?? null,
+        imageUrl,
       })
     }
   }
   return catalog
+}
+
+/** Las entradas de un producto en orden: una sola, o una por tamaño. */
+export function catalogGroup(catalog: CartCatalog, groupKey: string): CartCatalogItem[] {
+  return [...catalog.values()].filter((item) => item.groupKey === groupKey)
 }
 
 function maxQtyFor(item: CartCatalogItem | undefined): number {

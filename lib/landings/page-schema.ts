@@ -47,6 +47,7 @@ export type LandingCtaAction = (typeof LANDING_CTA_ACTIONS)[number]
 
 export const MAX_BLOCKS_PER_PAGE = 24
 export const MAX_ITEMS_PER_BLOCK = 24
+export const MAX_VARIANTS_PER_ITEM = 6
 
 /** Slugs que el shell de marketing/SEO ya usa o reserva para rutas propias. */
 export const RESERVED_LANDING_SLUGS: readonly string[] = [
@@ -198,6 +199,13 @@ export const itemsBlockSchema = blockBase.extend({
         priceLabel: z.string().trim().max(40).optional(),
         /** Precio en lempiras para sumar el carrito. priceLabel es texto y no se suma. */
         price: optionalPriceSchema,
+        /** Sizes the cart can pick from ("5 ml", "10 ml"). With sizes, `price` is ignored. */
+        variants: z
+          .array(z.object({ label: shortText(30), price: optionalPriceSchema }))
+          .max(MAX_VARIANTS_PER_ITEM)
+          .optional(),
+        /** Marked by hand when the product is not linked to inventory. */
+        soldOut: z.boolean().optional(),
         imageUrl: landingUrlSchema.optional(),
         /** Enlace a public.products. Con módulo inventory, /p lee precio y stock vivos. */
         inventoryProductId: optionalInventoryProductIdSchema,

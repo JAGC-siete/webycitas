@@ -246,7 +246,7 @@ function ItemsBlock({
         {block.items.map((item, index) => {
           const offer = item.inventoryProductId ? stockByProductId?.[item.inventoryProductId] : undefined
           const priceText = offer ? offerPriceText(offer) : item.priceLabel
-          const soldOut = Boolean(offer && offerSoldOut(offer))
+          const soldOut = Boolean(item.soldOut || (offer && offerSoldOut(offer)))
 
           return (
             <Card
@@ -264,6 +264,7 @@ function ItemsBlock({
                       item={item}
                       addClassName="inline-flex items-center rounded-lg bg-lp-accent px-4 py-2 text-sm font-semibold text-[color:var(--lp-on-accent)] hover:opacity-90"
                       stepperClassName={dark ? 'border-white/20' : 'border-slate-300'}
+                      sizeClassName={dark ? 'border-white/20' : 'border-slate-300'}
                     />
                   </div>
                 </div>

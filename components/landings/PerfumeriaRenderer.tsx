@@ -348,7 +348,12 @@ function ProductCard({ blockId, item, context }: { blockId: string; item: Perfum
   const inCart = useCart() !== null
   const offer = item.inventoryProductId ? context.stockByProductId?.[item.inventoryProductId] : undefined
   const priceText = offer ? offerPriceText(offer) : item.priceLabel
-  const soldOut = Boolean(offer && offerSoldOut(offer))
+  const soldOut = Boolean(item.soldOut || (offer && offerSoldOut(offer)))
+  // The size buttons already show each price.
+  const sizedOrder =
+    inCart &&
+    !soldOut &&
+    (Boolean(item.variants?.length) || (offer?.unit === 'ml' && Object.keys(offer.decantPrices ?? {}).length > 0))
   const orderHref = whatsappHref(
     context.business,
     perfumeriaOrderMessage(context.business, item.name, priceText, soldOut)
@@ -373,13 +378,14 @@ function ProductCard({ blockId, item, context }: { blockId: string; item: Perfum
         <h3>{item.name}</h3>
         {item.detail ? <p className={styles.cardDetail}>{item.detail}</p> : null}
         <div className={styles.cardFoot}>
-          {priceText ? <span className={styles.cardPrice}>{priceText}</span> : <span />}
+          {sizedOrder ? null : priceText ? <span className={styles.cardPrice}>{priceText}</span> : <span />}
           {inCart && !soldOut ? (
             <CartItemControl
               blockId={blockId}
               item={item}
               addClassName={styles.cardCta}
               stepperClassName={styles.cardStepper}
+              sizeClassName={styles.cardSize}
             />
           ) : href ? (
             <a
