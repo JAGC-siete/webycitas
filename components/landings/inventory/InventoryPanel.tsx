@@ -9,7 +9,8 @@ import { Dialog } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import ImageUploadField from '../../suite/ImageUploadField'
 import {
-  decantCost,
+  bottleCostPreview,
+  decantCostBreakdown,
   decantSizes,
   formatLempiras,
   margin,
@@ -87,7 +88,7 @@ export function InventoryTable({
                 <p className="font-mono text-xs text-gray-400">{product.sku}</p>
                 <p className="mt-1 text-sm text-gray-200">{offerPriceText(product)}</p>
                 {product.unit === 'ml' ? <MlLeft product={product} /> : null}
-                <DecantMargins product={product} packagingCost={packagingCost} />
+                <DecantMargins product={product} packagingCost={packagingCost} onEdit={() => onEdit(product)} />
               </div>
               <EditButton onClick={() => onEdit(product)} />
             </div>
@@ -122,7 +123,7 @@ export function InventoryTable({
                 <td className="px-3 py-3">{product.nombre}</td>
                 <td className="px-3 py-3">
                   <span className="whitespace-nowrap">{offerPriceText(product)}</span>
-                  <DecantMargins product={product} packagingCost={packagingCost} />
+                  <DecantMargins product={product} packagingCost={packagingCost} onEdit={() => onEdit(product)} />
                 </td>
                 <td className="px-3 py-3">
                   {product.unit === 'ml' ? <MlLeft product={product} /> : null}
@@ -177,24 +178,46 @@ function MlLeft({ product }: { product: InventoryProductView }) {
   )
 }
 
-/** Profit per decant size, or a nudge to add the bottle cost. */
-function DecantMargins({ product, packagingCost }: { product: InventoryProductView; packagingCost: DecantPrices }) {
+/** Profit per decant size with its cost split, or a button to add the bottle cost. */
+function DecantMargins({
+  product,
+  packagingCost,
+  onEdit,
+}: {
+  product: InventoryProductView
+  packagingCost: DecantPrices
+  onEdit: () => void
+}) {
   if (product.unit !== 'ml') return null
   if (product.costPerMl === null) {
-    return <p className="mt-1 text-xs text-white/55">Agrega el costo del frasco para ver cuánto ganas.</p>
+    return (
+      <button
+        type="button"
+        onClick={onEdit}
+        className="mt-1 block text-left text-xs text-brand-300 underline-offset-4 hover:text-brand-200 hover:underline"
+      >
+        Agrega el costo del frasco para ver cuánto ganas
+      </button>
+    )
   }
   return (
     <ul className="mt-1 space-y-0.5 text-xs text-white/70">
       {decantSizes(product.decantPrices).map((ml) => {
         const price = product.decantPrices[String(ml)]
-        const cost = decantCost(ml, product.costPerMl, packagingCost[String(ml)] ?? 0)
-        const result = margin(price, cost)
+        const cost = decantCostBreakdown(ml, product.costPerMl, packagingCost[String(ml)] ?? 0)
+        const result = margin(price, cost?.total ?? null)
         return (
           <li key={ml}>
-            {ml} ml: te cuesta {cost === null ? '—' : formatLempiras(cost)}
+            {ml} ml: te cuesta {cost === null ? '—' : formatLempiras(cost.total)}
             {result ? (
               <span className={result.amount >= 0 ? 'text-emerald-300' : 'text-red-300'}>
                 {' · '}ganas {formatLempiras(result.amount)} ({result.percent} %)
+              </span>
+            ) : null}
+            {cost ? (
+              <span className="block text-white/55">
+                perfume {formatLempiras(cost.perfume)}
+                {cost.atomizer > 0 ? ` + atomizador ${formatLempiras(cost.atomizer)}` : ' · sin costo de atomizador'}
               </span>
             ) : null}
           </li>
@@ -206,8 +229,9 @@ function DecantMargins({ product, packagingCost }: { product: InventoryProductVi
 
 function EditButton({ onClick }: { onClick: () => void }) {
   return (
-    <Button type="button" variant="ghost" size="icon" aria-label="Editar producto" onClick={onClick}>
-      <Pencil className="h-4 w-4" />
+    <Button type="button" variant="ghost" size="sm" onClick={onClick}>
+      <Pencil className="mr-1.5 h-4 w-4" aria-hidden />
+      Editar
     </Button>
   )
 }
@@ -282,6 +306,47 @@ function bottleCostOf(product: InventoryProductView): string {
   return String(Math.round(product.costPerMl * product.bottleMl * 100) / 100)
 }
 
+/** Live "cada ml te cuesta…" under the bottle cost, so the owner checks the number before saving. */
+function BottleCostHint({
+  bottleMl,
+  bottleCost,
+  packagingCost,
+}: {
+  bottleMl: string
+  bottleCost: string
+  packagingCost: DecantPrices
+}) {
+  const preview = bottleCostPreview(bottleMl, bottleCost)
+  if (!preview) {
+    return (
+      <p className="text-xs text-white/55">
+        Lo que pagaste por el frasco completo. Con eso calculamos cuánto te cuesta cada decant de este perfume.
+      </p>
+    )
+  }
+  return (
+    <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white/70" aria-live="polite">
+      <p>
+        Cada ml te cuesta <span className="font-semibold text-white">{formatLempiras(preview.costPerMl)}</span>.
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {FORM_DECANT_SIZES.map((ml) => {
+          const atomizer = packagingCost[String(ml)] ?? 0
+          const perfume = preview.perfumeFor(ml)
+          return (
+            <li key={ml}>
+              Decant de {ml} ml: perfume {formatLempiras(perfume)}
+              {atomizer > 0
+                ? ` + atomizador ${formatLempiras(atomizer)} = ${formatLempiras(Math.round((perfume + atomizer) * 100) / 100)}`
+                : ''}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 export function InventoryProductDialog({
   mode,
   product,
@@ -291,10 +356,13 @@ export function InventoryProductDialog({
   onClose,
   onSubmit,
   onDelete,
+  packagingCost = {},
 }: {
   mode: 'create' | 'edit'
   product: InventoryProductView | null
   siteId: string
+  /** Atomizer cost per size, for the live cost hint. */
+  packagingCost?: DecantPrices
   saving: boolean
   error: string | null
   onClose: () => void
@@ -419,6 +487,7 @@ export function InventoryProductDialog({
                 />
               </label>
             </div>
+            <BottleCostHint bottleMl={draft.bottleMl} bottleCost={draft.bottleCost} packagingCost={packagingCost} />
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-sm text-white/80">
                 Precio decant 5 ml (L.)

@@ -324,6 +324,7 @@ export default function SuiteInventarioPage({ tenant }: { tenant: SuiteTenant })
             onClose={() => setDialog(null)}
             onSubmit={(draft) => void onSubmit(draft)}
             onDelete={() => void onDelete()}
+            packagingCost={settings.packagingCost}
           />
         ) : null}
       </div>

@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  bottleCostPreview,
   decantCost,
+  decantCostBreakdown,
   formatDecantPrices,
   formatLempiras,
   margin,
@@ -178,5 +180,27 @@ describe('ventas del día', () => {
     assert.equal(salesErrorMessage('stock_negative').status, 409)
     assert.equal(salesErrorMessage('sold_on_out_of_range').status, 400)
     assert.equal(salesErrorMessage('algo raro').error, 'No se pudo guardar. Intenta de nuevo.')
+  })
+})
+
+describe('costo de un decant explicado', () => {
+  it('separa perfume y atomizador y suma lo mismo que el margen', () => {
+    // Ville's test product: L. 3,000 for 100 ml, atomizers L. 15 (5 ml) and L. 20 (10 ml).
+    assert.deepEqual(decantCostBreakdown(5, 30, 15), { perfume: 150, atomizer: 15, total: 165 })
+    assert.deepEqual(decantCostBreakdown(10, 30, 20), { perfume: 300, atomizer: 20, total: 320 })
+    assert.equal(decantCostBreakdown(10, 30, 20)?.total, decantCost(10, 30, 20))
+    assert.deepEqual(decantCostBreakdown(5, 1.2345, 0), { perfume: 6.17, atomizer: 0, total: 6.17 })
+    assert.equal(decantCostBreakdown(5, null, 15), null)
+  })
+
+  it('muestra en vivo el costo por ml mientras el dueño escribe', () => {
+    const preview = bottleCostPreview('100', '3000')
+    assert.equal(preview?.costPerMl, 30)
+    assert.equal(preview?.perfumeFor(5), 150)
+    assert.equal(bottleCostPreview('100', '2999,50')?.costPerMl, 30)
+    assert.equal(bottleCostPreview('', '3000'), null)
+    assert.equal(bottleCostPreview('100', ''), null)
+    assert.equal(bottleCostPreview('100', 'mil'), null)
+    assert.equal(bottleCostPreview('100', '-5'), null)
   })
 })
