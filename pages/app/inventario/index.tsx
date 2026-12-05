@@ -16,7 +16,7 @@ import {
 import SuiteShell from '../../../components/suite/SuiteShell'
 import { Button } from '../../../components/ui/button'
 import { Card, CardContent } from '../../../components/ui/card'
-import type { InventoryProductView } from '../../../lib/landings/inventory'
+import { parseAmountInput, type InventoryProductView } from '../../../lib/landings/inventory'
 import {
   createSuiteInventoryProduct,
   deleteSuiteInventoryProduct,
@@ -31,10 +31,9 @@ import { InventorySettingsCard } from '../../../components/landings/inventory/In
 import { SUITE_SITIO_PATH } from '../../../lib/suite/paths'
 import { requireSuitePage, tenantProps, type SuiteTenant } from '../../../lib/suite/tenant'
 
+/** Empty means 0 (a product with no price yet); anything else must read as an amount. */
 function parseAmount(raw: string): number | null {
-  const value = Number(raw.replace(',', '.'))
-  if (!Number.isFinite(value)) return null
-  return value
+  return raw.trim() === '' ? 0 : parseAmountInput(raw)
 }
 
 /** Form draft → the ml fields of the API, or the error to show. */

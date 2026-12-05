@@ -8,6 +8,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Card, CardContent } from '../../ui/card'
 import { Input } from '../../ui/input'
+import { parseAmountInput } from '../../../lib/landings/inventory'
 import type { InventorySettingsView } from '../../../lib/suite/inventory-api'
 import { FORM_DECANT_SIZES } from './InventoryPanel'
 
@@ -31,8 +32,8 @@ export function InventorySettingsCard({
     const packagingCost: Record<string, number> = {}
     for (const [ml, raw] of Object.entries(costs)) {
       if (raw.trim() === '') continue
-      const value = Number(raw.replace(',', '.'))
-      if (!Number.isFinite(value) || value < 0) {
+      const value = parseAmountInput(raw)
+      if (value === null) {
         setMessage({ tone: 'error', text: `Revisa el costo del atomizador de ${ml} ml.` })
         return
       }

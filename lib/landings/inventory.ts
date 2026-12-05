@@ -134,14 +134,27 @@ export function decantCostBreakdown(
  * Live hint for the product form: cost per ml from what the owner is typing.
  * Reads the amount the same way the inventory page saves it (comma as decimal point).
  */
+const PLAIN_AMOUNT = /^\d+(\.\d{1,2})?$/
+const GROUPED_AMOUNT = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/
+
+/**
+ * Reads an amount the way owners in Honduras write it: "3,000", "3000.50", "L. 1,450".
+ * The comma only groups thousands; "3,5" is ambiguous, so it returns null instead of guessing.
+ */
+export function parseAmountInput(raw: string): number | null {
+  const text = raw.trim().replace(/^L\.?\s*/i, '').replace(/\s/g, '')
+  if (PLAIN_AMOUNT.test(text)) return Number(text)
+  if (GROUPED_AMOUNT.test(text)) return Number(text.replace(/,/g, ''))
+  return null
+}
+
 export function bottleCostPreview(
   bottleMlRaw: string,
   bottleCostRaw: string
 ): { costPerMl: number; perfumeFor: (ml: number) => number } | null {
   const bottleMl = Number(bottleMlRaw.trim())
-  const bottleCost = Number(bottleCostRaw.trim().replace(',', '.'))
-  if (!bottleCostRaw.trim() || !Number.isInteger(bottleMl) || bottleMl < 1) return null
-  if (!Number.isFinite(bottleCost) || bottleCost < 0) return null
+  const bottleCost = parseAmountInput(bottleCostRaw)
+  if (bottleCost === null || !Number.isInteger(bottleMl) || bottleMl < 1) return null
   const costPerMl = bottleCost / bottleMl
   return {
     costPerMl: Math.round(costPerMl * 100) / 100,

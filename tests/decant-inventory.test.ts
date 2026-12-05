@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   bottleCostPreview,
   decantCost,
+  parseAmountInput,
   decantCostBreakdown,
   formatDecantPrices,
   formatLempiras,
@@ -197,10 +198,27 @@ describe('costo de un decant explicado', () => {
     const preview = bottleCostPreview('100', '3000')
     assert.equal(preview?.costPerMl, 30)
     assert.equal(preview?.perfumeFor(5), 150)
-    assert.equal(bottleCostPreview('100', '2999,50')?.costPerMl, 30)
+    assert.equal(bottleCostPreview('100', '3,000')?.costPerMl, 30)
+    assert.equal(bottleCostPreview('100', '2999.50')?.costPerMl, 30)
     assert.equal(bottleCostPreview('', '3000'), null)
     assert.equal(bottleCostPreview('100', ''), null)
     assert.equal(bottleCostPreview('100', 'mil'), null)
     assert.equal(bottleCostPreview('100', '-5'), null)
+  })
+})
+
+describe('montos como los escribe el dueño', () => {
+  it('lee la coma como separador de miles, no como decimal', () => {
+    assert.equal(parseAmountInput('3,000'), 3000)
+    assert.equal(parseAmountInput('1,250,000.50'), 1250000.5)
+    assert.equal(parseAmountInput('L. 1,450'), 1450)
+    assert.equal(parseAmountInput(' 3000.5 '), 3000.5)
+    assert.equal(parseAmountInput('0'), 0)
+  })
+
+  it('rechaza lo que no se puede leer sin adivinar', () => {
+    for (const raw of ['', '3,5', '30,00', '3.000,50', '-5', 'mil', '1.234', '12,34,567']) {
+      assert.equal(parseAmountInput(raw), null, raw)
+    }
   })
 })
