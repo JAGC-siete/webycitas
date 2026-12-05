@@ -6,7 +6,7 @@
  */
 
 import { whatsappHref } from './cta'
-import { formatInventoryPrice, type PublicInventoryOffer } from './inventory'
+import { formatInventoryPrice, offerSoldOut, type PublicInventoryOffer } from './inventory'
 import {
   slugifyBusinessName,
   type LandingDeliveryOption,
@@ -63,7 +63,7 @@ export function cartItemKey(blockId: string, item: { name: string; inventoryProd
 }
 
 /**
- * Productos que se pueden agregar. Los agotados (stock vivo en 0) no entran.
+ * Productos que se pueden agregar. Los agotados no entran.
  * Si el mismo producto sale en dos bloques, vale el primero.
  */
 export function buildCartCatalog(
@@ -77,12 +77,14 @@ export function buildCartCatalog(
       const key = cartItemKey(block.id, item)
       if (catalog.has(key)) continue
       const offer = item.inventoryProductId ? offers?.[item.inventoryProductId] : undefined
-      if (offer && offer.stockActual <= 0) continue
+      if (offer && offerSoldOut(offer)) continue
+      // Decants are sold by size, each with its own price: the shop confirms it in the chat.
+      const byMl = offer?.unit === 'ml'
       catalog.set(key, {
         key,
         name: item.name,
-        unitPrice: offer ? offer.precio : (item.price ?? null),
-        maxQty: offer ? offer.stockActual : null,
+        unitPrice: byMl ? null : offer ? offer.precio : (item.price ?? null),
+        maxQty: byMl ? null : offer ? offer.stockActual : null,
         imageUrl: item.imageUrl ?? null,
       })
     }

@@ -99,6 +99,14 @@ describe('catálogo y cantidades', () => {
     assert.equal(soldOut.has(`p:${PRODUCT_ID}`), false)
   })
 
+  it('un decant (vendido por ml) entra con precio a confirmar y sin tope por ml', () => {
+    const catalog = buildCartCatalog(shop(), {
+      [PRODUCT_ID]: { precio: 30, stockActual: 90, unit: 'ml', decantPrices: { 5: 250, 10: 420 } },
+    })
+    assert.equal(catalog.get(`p:${PRODUCT_ID}`)?.unitPrice, null)
+    assert.equal(catalog.get(`p:${PRODUCT_ID}`)?.maxQty, null)
+  })
+
   it('suma, resta, quita y no pasa del stock vivo', () => {
     const catalog = buildCartCatalog(shop(), { [PRODUCT_ID]: { precio: 1800, stockActual: 2 } })
     let lines: CartLine[] = []
