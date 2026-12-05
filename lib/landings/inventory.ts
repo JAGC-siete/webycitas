@@ -112,6 +112,56 @@ export function decantCost(ml: number, costPerMl: number | null, packagingCost =
 }
 
 /** Profit of selling at `price` something that cost `cost`, and its share of the price. */
+export interface DecantCostBreakdown {
+  perfume: number
+  atomizer: number
+  total: number
+}
+
+/** What one decant costs, split so the owner sees where the number comes from. */
+export function decantCostBreakdown(
+  ml: number,
+  costPerMl: number | null,
+  packagingCost = 0
+): DecantCostBreakdown | null {
+  const total = decantCost(ml, costPerMl, packagingCost)
+  if (total === null) return null
+  // Derived from the same total the margin uses, so the parts always add up to it.
+  return { perfume: Math.round((total - packagingCost) * 100) / 100, atomizer: packagingCost, total }
+}
+
+/**
+ * Live hint for the product form: cost per ml from what the owner is typing.
+ * Reads the amount the same way the inventory page saves it (comma as decimal point).
+ */
+const PLAIN_AMOUNT = /^\d+(\.\d{1,2})?$/
+const GROUPED_AMOUNT = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/
+
+/**
+ * Reads an amount the way owners in Honduras write it: "3,000", "3000.50", "L. 1,450".
+ * The comma only groups thousands; "3,5" is ambiguous, so it returns null instead of guessing.
+ */
+export function parseAmountInput(raw: string): number | null {
+  const text = raw.trim().replace(/^L\.?\s*/i, '').replace(/\s/g, '')
+  if (PLAIN_AMOUNT.test(text)) return Number(text)
+  if (GROUPED_AMOUNT.test(text)) return Number(text.replace(/,/g, ''))
+  return null
+}
+
+export function bottleCostPreview(
+  bottleMlRaw: string,
+  bottleCostRaw: string
+): { costPerMl: number; perfumeFor: (ml: number) => number } | null {
+  const bottleMl = Number(bottleMlRaw.trim())
+  const bottleCost = parseAmountInput(bottleCostRaw)
+  if (bottleCost === null || !Number.isInteger(bottleMl) || bottleMl < 1) return null
+  const costPerMl = bottleCost / bottleMl
+  return {
+    costPerMl: Math.round(costPerMl * 100) / 100,
+    perfumeFor: (ml) => Math.round(ml * costPerMl * 100) / 100,
+  }
+}
+
 export function margin(price: number, cost: number | null): { amount: number; percent: number } | null {
   if (cost === null || price <= 0) return null
   const amount = Math.round((price - cost) * 100) / 100

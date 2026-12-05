@@ -8,6 +8,7 @@ import { Loader2 } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Card, CardContent } from '../../ui/card'
 import { Input } from '../../ui/input'
+import { parseAmountInput } from '../../../lib/landings/inventory'
 import type { InventorySettingsView } from '../../../lib/suite/inventory-api'
 import { FORM_DECANT_SIZES } from './InventoryPanel'
 
@@ -31,8 +32,8 @@ export function InventorySettingsCard({
     const packagingCost: Record<string, number> = {}
     for (const [ml, raw] of Object.entries(costs)) {
       if (raw.trim() === '') continue
-      const value = Number(raw.replace(',', '.'))
-      if (!Number.isFinite(value) || value < 0) {
+      const value = parseAmountInput(raw)
+      if (value === null) {
         setMessage({ tone: 'error', text: `Revisa el costo del atomizador de ${ml} ml.` })
         return
       }
@@ -56,7 +57,11 @@ export function InventorySettingsCard({
         <div>
           <h2 className="text-base font-semibold">Ajustes</h2>
           <p className="text-sm text-white/60">
-            Lo que te cuesta cada atomizador se suma al costo de cada decant para calcular tu ganancia.
+            Lo que te cuesta cada atomizador vacío, igual para todos tus perfumes. Se suma al costo de cada decant
+            para calcular tu ganancia.
+          </p>
+          <p className="mt-1 text-sm text-white/60">
+            El costo de cada perfume va en su producto: toca «Editar» en ese perfume y llena «Costo del frasco».
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:max-w-md">
