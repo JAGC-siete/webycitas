@@ -43,7 +43,13 @@ import {
   stockLabel,
   type InventoryProductView,
 } from '../../../lib/landings/inventory'
-import { MAX_ITEMS_PER_BLOCK } from '../../../lib/landings/page-schema'
+import { DELIVERY_OPTION_LABELS, PAYMENT_METHOD_LABELS } from '../../../lib/landings/cart'
+import { parseCartPriceInput } from '../../../lib/landings/editor-form'
+import {
+  LANDING_DELIVERY_OPTIONS,
+  LANDING_PAYMENT_METHODS,
+  MAX_ITEMS_PER_BLOCK,
+} from '../../../lib/landings/page-schema'
 import { SUITE_INVENTARIO_PATH } from '../../../lib/suite/paths'
 import { cn } from '../../../lib/utils'
 import type { SiteMediaKind } from '../../../lib/suite/media'
@@ -604,11 +610,17 @@ function ProductPriceFields({
   const base = `blocks.${blockIndex}.items.${itemIndex}` as const
 
   if (mode === 'owner' && inventory) {
-    return <OwnerInventoryPriceFields control={control} base={base} inventory={inventory} />
+    return (
+      <>
+        <OwnerInventoryPriceFields control={control} base={base} inventory={inventory} />
+        <CartPriceField control={control} register={register} base={base} />
+      </>
+    )
   }
 
   return (
     <>
+      <CartPriceField control={control} register={register} base={base} />
       <Field
         label="Precio"
         hint={mode === 'owner' ? 'Escríbelo como quieras que se vea: «L. 1,450», «Desde L. 900»…' : undefined}
@@ -625,6 +637,36 @@ function ProductPriceFields({
         </Field>
       ) : null}
     </>
+  )
+}
+
+/** Precio en número que suma el carrito. Solo con carrito encendido y sin inventario vinculado. */
+function CartPriceField({
+  control,
+  register,
+  base,
+}: {
+  control: Control<EditorFormValues>
+  register: UseFormRegister<EditorFormValues>
+  base: `blocks.${number}.items.${number}`
+}) {
+  const { mode } = useEditorMode()
+  const cartOn = useWatch({ control, name: 'commerce.cart' }) === true
+  const linkedId = useWatch({ control, name: `${base}.inventoryProductId` })
+  if (!cartOn || (typeof linkedId === 'string' && linkedId)) return null
+  return (
+    <Field
+      label={mode === 'owner' ? 'Precio para el pedido (L.)' : 'price (número)'}
+      path={`${base}.price`}
+      hint={mode === 'owner' ? 'Solo el número, por ejemplo 1450. Así el pedido suma el total.' : undefined}
+    >
+      <Input
+        {...register(`${base}.price`, { setValueAs: parseCartPriceInput })}
+        inputMode="decimal"
+        placeholder="1450"
+        className={fieldClass}
+      />
+    </Field>
   )
 }
 
@@ -1314,6 +1356,78 @@ function BlockFields({
   }
 }
 
+function CommerceFields({
+  register,
+  control,
+  errors,
+}: {
+  register: UseFormRegister<EditorFormValues>
+  control: Control<EditorFormValues>
+  errors?: FieldErrors<EditorFormValues>
+}) {
+  const t = useLabel()
+  const cartOn = useWatch({ control, name: 'commerce.cart' }) === true
+  const cartError = fieldErrorMessage(errors, 'commerce.cart')
+
+  return (
+    <>
+      <p className="text-xs text-gray-300">
+        {t(
+          'Tus clientes eligen productos en tu página y te mandan el pedido completo por WhatsApp. No se cobra nada en la página: el pago lo acuerdas en el chat.',
+          'Carrito que arma un mensaje wa.me. Sin cobro en línea.'
+        )}
+      </p>
+      <label className="flex items-center gap-2 text-sm text-white">
+        <input type="checkbox" className="rounded border-white/20 bg-white/10" {...register('commerce.cart')} />
+        {t('Recibir pedidos con carrito', 'commerce.cart')}
+      </label>
+      {cartError ? <span className="block text-xs text-red-400">{cartError}</span> : null}
+      {cartOn ? (
+        <>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 text-xs font-medium text-gray-300">
+              {t('Formas de pago que aceptas', 'paymentMethods')}
+            </legend>
+            {LANDING_PAYMENT_METHODS.map((value) => (
+              <label key={value} className="flex items-center gap-2 text-sm text-white/90">
+                <input
+                  type="checkbox"
+                  value={value}
+                  className="rounded border-white/20 bg-white/10"
+                  {...register('commerce.paymentMethods')}
+                />
+                {PAYMENT_METHOD_LABELS[value]}
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 text-xs font-medium text-gray-300">
+              {t('Cómo entregas los pedidos', 'delivery')}
+            </legend>
+            {LANDING_DELIVERY_OPTIONS.map((value) => (
+              <label key={value} className="flex items-center gap-2 text-sm text-white/90">
+                <input
+                  type="checkbox"
+                  value={value}
+                  className="rounded border-white/20 bg-white/10"
+                  {...register('commerce.delivery')}
+                />
+                {DELIVERY_OPTION_LABELS[value]}
+              </label>
+            ))}
+          </fieldset>
+          <p className="text-xs text-gray-300">
+            {t(
+              'Para que el pedido sume el total, escribe el precio en número en cada producto. Si lo dejas vacío, sale como «precio a confirmar».',
+              'items[].price numérico para el subtotal; vacío = precio a confirmar.'
+            )}
+          </p>
+        </>
+      ) : null}
+    </>
+  )
+}
+
 export function GlobalFields({
   register,
   control,
@@ -1328,17 +1442,19 @@ export function GlobalFields({
   const { mode } = useEditorMode()
   const owner = mode === 'owner'
   const t = useLabel()
-  type GlobalSection = 'business' | 'seo' | 'theme'
+  type GlobalSection = 'business' | 'commerce' | 'seo' | 'theme'
   const businessError = subtreeHasErrors(errors, 'business')
+  const commerceError = subtreeHasErrors(errors, 'commerce')
   const metaError = subtreeHasErrors(errors, 'meta')
   const themeError = subtreeHasErrors(errors, 'theme')
   const [openSection, setOpenSection] = useState<GlobalSection | null>('business')
 
   useEffect(() => {
     if (businessError) setOpenSection('business')
+    else if (commerceError) setOpenSection('commerce')
     else if (metaError) setOpenSection('seo')
     else if (themeError) setOpenSection('theme')
-  }, [businessError, metaError, themeError])
+  }, [businessError, commerceError, metaError, themeError])
 
   const toggleSection = (section: GlobalSection) => {
     setOpenSection((prev) => {
@@ -1396,6 +1512,15 @@ export function GlobalFields({
         <Field label="TikTok" error={fieldErrorMessage(errors, 'business.socials.tiktok')}>
           <Input {...register('business.socials.tiktok')} className={fieldClass} />
         </Field>
+      </AccordionSection>
+
+      <AccordionSection
+        title={t('Pedidos por WhatsApp', 'Carrito (commerce)')}
+        open={openSection === 'commerce'}
+        onToggle={() => toggleSection('commerce')}
+        hasError={commerceError}
+      >
+        <CommerceFields register={register} control={control} errors={errors} />
       </AccordionSection>
 
       <AccordionSection

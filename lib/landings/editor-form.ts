@@ -36,6 +36,14 @@ export function scrubEmptySecondaryCtas(content: LandingPageContentInput): Landi
   return { ...content, blocks: blocks as LandingPageContentInput['blocks'] }
 }
 
+/** "1,450" or "L. 1450.50" → number. Anything else stays text so the schema flags the field. */
+export function parseCartPriceInput(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw
+  const cleaned = raw.replace(/^\s*L\.?\s*/i, '').replace(/[,\s]/g, '')
+  if (cleaned === '') return undefined
+  return /^\d+(\.\d{1,2})?$/.test(cleaned) ? Number(cleaned) : raw
+}
+
 export function prepareEditorFormValues(value: unknown): unknown {
   const cleaned = emptyStringsToUndefined(value)
   if (!cleaned || typeof cleaned !== 'object') return cleaned

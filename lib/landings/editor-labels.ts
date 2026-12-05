@@ -105,6 +105,9 @@ const FIELD_NAMES: Record<string, string> = {
   question: 'Pregunta',
   answer: 'Respuesta',
   priceLabel: 'Precio',
+  price: 'Precio para el pedido',
+  commerce: 'Pedidos por WhatsApp',
+  cart: 'Carrito',
   detail: 'Descripción',
   category: 'Categoría',
   imageUrl: 'Foto',
@@ -157,6 +160,7 @@ export function friendlyFieldError(message: string): string {
   const tooBig = /too big: expected string to have <=(\d+) characters?/i.exec(message)
   if (tooBig) return `Es muy largo: máximo ${tooBig[1]} caracteres.`
   if (/invalid email/i.test(message)) return 'Revisa el correo: no parece válido.'
+  if (/expected number/i.test(message)) return 'Escribe solo el número, por ejemplo 1450.'
   if (/^invalid input/i.test(message)) return 'Revisa este campo.'
   return message
 }

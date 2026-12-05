@@ -454,6 +454,14 @@ export const landingPageContentSchema = z
     blocks: z.array(landingBlockSchema).min(1).max(MAX_BLOCKS_PER_PAGE),
   })
   .superRefine((content, ctx) => {
+    // Same fallback as whatsappHref: without a number the order has nowhere to go.
+    if (content.commerce?.cart && !content.business.whatsapp && !content.business.phone) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Para recibir pedidos, agrega tu WhatsApp en Datos del negocio.',
+        path: ['commerce', 'cart'],
+      })
+    }
     const seen = new Set<string>()
     content.blocks.forEach((block, index) => {
       if (seen.has(block.id)) {

@@ -25,6 +25,8 @@ import {
   type LandingPageContent,
 } from '../lib/landings/page-schema'
 import { templateContentFor } from '../lib/landings/templates'
+import { parseCartPriceInput, suiteEditorFormSchema } from '../lib/landings/editor-form'
+import { friendlyErrorPath, friendlyFieldError } from '../lib/landings/editor-labels'
 
 const PRODUCT_ID = '11111111-1111-4111-8111-111111111111'
 
@@ -296,5 +298,57 @@ describe('mensaje de WhatsApp', () => {
     const text = decodeURIComponent(href.split('?text=')[1])
     assert.match(text, /…y \d+ productos más/)
     assert.match(text, /Total estimado: L\. 2,400\.00/)
+  })
+})
+
+describe('editor: pedidos por WhatsApp', () => {
+  it('pide WhatsApp o teléfono para encender el carrito', () => {
+    const base = shop()
+    const noPhone = { ...base, business: { ...base.business, whatsapp: undefined, phone: undefined } }
+    const result = landingPageContentSchema.safeParse(noPhone)
+    assert.equal(result.success, false)
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path.join('.') === 'commerce.cart')
+      assert.match(issue?.message ?? '', /agrega tu WhatsApp/)
+    }
+    const off = { ...noPhone, commerce: { cart: false } }
+    assert.equal(landingPageContentSchema.safeParse(off).success, true)
+  })
+
+  it('convierte lo que escribe el dueño en un precio en número', () => {
+    assert.equal(parseCartPriceInput('1450'), 1450)
+    assert.equal(parseCartPriceInput('1,450'), 1450)
+    assert.equal(parseCartPriceInput('L. 1,450.50'), 1450.5)
+    assert.equal(parseCartPriceInput('l 99'), 99)
+    assert.equal(parseCartPriceInput('  '), undefined)
+    assert.equal(parseCartPriceInput('Desde L. 900'), 'Desde L. 900')
+    assert.equal(parseCartPriceInput(250), 250)
+  })
+
+  it('un precio escrito como texto se marca con un error claro', () => {
+    const base = shop()
+    const form = {
+      ...base,
+      _title: 'Tienda Sol',
+      blocks: [{ id: 'catalogo', kind: 'items', title: 'C', items: [{ name: 'A', price: 'mil' }] }],
+    }
+    const result = suiteEditorFormSchema.safeParse(form)
+    assert.equal(result.success, false)
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path.join('.') === 'blocks.0.items.0.price')
+      assert.ok(issue)
+      assert.equal(friendlyFieldError(issue.message), 'Escribe solo el número, por ejemplo 1450.')
+      assert.equal(friendlyErrorPath('blocks.0.items.0.price'), '#1 · #1 · Precio para el pedido')
+    }
+  })
+
+  it('el formulario acepta las casillas de pago y entrega como lista', () => {
+    const base = shop()
+    const parsed = suiteEditorFormSchema.parse({
+      ...base,
+      _title: 'Tienda Sol',
+      commerce: { cart: true, paymentMethods: ['transferencia'], delivery: ['envio'] },
+    })
+    assert.deepEqual(parsed.commerce, { cart: true, paymentMethods: ['transferencia'], delivery: ['envio'] })
   })
 })
